@@ -1345,7 +1345,7 @@ def main():
     app.router.add_get("/host", page("host.html"))
     app.router.add_get("/admin", page("admin.html"))
     app.router.add_get("/ws", ws_handler)
-    app.router.add_get("/favicon.ico", lambda r: web.Response(status=204))
+    app.router.add_get("/favicon.ico", lambda r: web.FileResponse(STATIC / "favicon.svg", headers={"Content-Type": "image/svg+xml"}))
     app.router.add_get("/api/info", api_info)
     app.router.add_get("/api/quizzes", api_quizzes)
     app.router.add_post("/api/quizzes", api_quiz_create)
