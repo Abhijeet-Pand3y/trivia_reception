@@ -5,7 +5,7 @@ If you'd rather have an AI walk you through it (or do it for you), copy one of t
 - **AI that can use your computer** (Claude Code, Cursor, Windsurf, GitHub Copilot agent, etc.): use **Prompt A**. It will run the steps itself.
 - **Chat AI** (claude.ai, ChatGPT, Gemini in a browser): use **Prompt B**. It will guide you one step at a time.
 
-Replace `<GITHUB LINK>` with the link you were sent, e.g. `https://github.com/Abhijeet-Pand3y/trivia_reception`.
+The prompts are ready to paste as they are. The only thing to fill in is Windows or Mac in Prompt B.
 
 ---
 
@@ -15,16 +15,15 @@ Replace `<GITHUB LINK>` with the link you were sent, e.g. `https://github.com/Ab
 Please set up and run a small web app on my computer for me. I am not technical, so do the steps yourself,
 explain what you're doing in one plain sentence each time, and ask me before installing anything.
 
-The app: a wedding reception trivia game, from <GITHUB LINK>
+The app: a wedding reception trivia game, from https://github.com/Abhijeet-Pand3y/trivia_reception
 It is a Python 3 app using aiohttp (listed in requirements.txt). There is no build step and no database.
 
 Please:
 1. Check whether Python 3.10 or newer is installed ("python --version", or "python3 --version" on Mac).
    If it isn't, tell me exactly how to install it from https://www.python.org/downloads/
    (on Windows, I must tick "Add python.exe to PATH"), and wait for me.
-2. Get the code: if git is installed, clone the repo into a folder on my Desktop. If it isn't, or if the
-   repo is private and cloning fails, tell me to download it with the green "Code" > "Download ZIP" button
-   on the GitHub page and unzip it to my Desktop, then continue from that folder.
+2. Get the code: if git is installed, clone the repo into a folder on my Desktop. If it isn't, download
+   https://github.com/Abhijeet-Pand3y/trivia_reception/archive/refs/heads/main.zip and unzip it to my Desktop, then continue from that folder.
 3. In that folder, install the requirements: "python -m pip install -r requirements.txt".
 4. Start the server: "python server.py" (it listens on port 8080; if 8080 is busy use "python server.py --port 8081").
    Run it in the background / a separate terminal so it keeps running, and don't stop it when you finish.
@@ -50,7 +49,7 @@ in very simple words, and wait for me to say "done" (or paste what I see) before
 Tell me exactly what to click and where. Avoid jargon; if you must use a technical word, explain it.
 
 About the app:
-- A wedding reception trivia game. The code is on GitHub: <GITHUB LINK>
+- A wedding reception trivia game. The code is on GitHub: https://github.com/Abhijeet-Pand3y/trivia_reception
 - It needs Python 3.10 or newer (free, from https://www.python.org/downloads/ ; on Windows the box
   "Add python.exe to PATH" must be ticked during install).
 - To get it: on the GitHub page click the green "Code" button > "Download ZIP", then unzip it.

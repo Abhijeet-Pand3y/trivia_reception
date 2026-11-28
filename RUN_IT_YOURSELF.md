@@ -22,9 +22,9 @@ Python is a free program the game needs in the background. You never have to ope
 
 ## Step 2: Download the game (one time only)
 
-1. Open the game's GitHub page (the link you were sent).
-   *If it says "404" or "Page not found", ask the person who shared it to give your GitHub account access, or to send you the folder as a ZIP.*
+1. Open **https://github.com/Abhijeet-Pand3y/trivia_reception**
 2. Click the green **`<> Code`** button, then **Download ZIP**.
+   *(Shortcut: this link downloads it directly: https://github.com/Abhijeet-Pand3y/trivia_reception/archive/refs/heads/main.zip)*
 3. Find the ZIP in your **Downloads** folder.
    - **Windows:** right-click it, choose **Extract All…**, then **Extract**.
    - **Mac:** double-click it.
