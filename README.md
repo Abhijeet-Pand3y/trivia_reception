@@ -4,10 +4,14 @@ A live trivia game for a wedding reception. Guests join on their phones, the pro
 and a host runs the game. Everything (questions, photos, videos, music, timers, points, theme) is set up in
 the **admin panel**. No coding needed.
 
+> **New here? Start with one of these:**
+> - 🙋 **[RUN_IT_YOURSELF.md](RUN_IT_YOURSELF.md)**: easy click-by-click steps, no tech skills needed
+> - 🤖 **[RUN_WITH_AI.md](RUN_WITH_AI.md)**: copy-paste prompts so an AI assistant sets it up for you
+
 ## Run it
 
 1. Install Python 3.10+ once.
-2. Double-click `start.bat`, or run `python server.py`.
+2. Double-click `start.bat` (Windows) or `start.command` (Mac), or run `python server.py`.
 3. The window prints the links:
 
 | Page | Who | What |
