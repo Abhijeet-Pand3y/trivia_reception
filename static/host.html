@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wedding Trivia · Host</title>
+<link rel="stylesheet" href="/static/theme.css">
+<script src="/static/common.js"></script>
+<style>
+  body { font-size: 15px; background: color-mix(in srgb, var(--bg) 70%, #eee); }
+  .topbar { position: sticky; top: 0; z-index: 10; display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .topbar h1 { font-size: 18px; margin-right: 6px; }
+  .topbar select { width: auto; max-width: 260px; padding: .4em .6em; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--bad); }
+  .dot.on { background: var(--ok); }
+  .grid { display: grid; grid-template-columns: 280px minmax(0, 1fr) 340px; gap: 14px; padding: 14px; align-items: start; }
+  @media (max-width: 1150px) { .grid { grid-template-columns: 1fr; } .steps { max-height: 280px !important; } }
+  .card { padding: 14px; }
+  .card h3 { font-size: 15px; margin-bottom: 10px; font-family: var(--bfont); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .steps { max-height: calc(100vh - 110px); overflow: auto; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 70px; }
+  .stp { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; border: 1px solid transparent; }
+  .stp:hover { background: var(--soft); }
+  .stp.cur { background: var(--accent); color: #fff; }
+  .stp.done { opacity: .55; }
+  .stp .k { font-size: 10px; font-weight: 800; text-transform: uppercase; width: 54px; flex: none; letter-spacing: .04em; opacity: .75; }
+  .stp.qstart { margin-top: 8px; }
+  .stp span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .main { display: flex; flex-direction: column; gap: 14px; }
+  .nav { display: flex; gap: 10px; align-items: stretch; }
+  .nav .btn { font-size: 18px; padding: 14px 18px; }
+  .nav .next { flex: 1; justify-content: center; flex-direction: column; gap: 2px; }
+  .nav .next small { font-weight: 400; font-size: 12px; opacity: .85; }
+  .now .kind { font-size: 12px; font-weight: 800; text-transform: uppercase; color: var(--accent); letter-spacing: .08em; }
+  .now .qt { font-family: var(--hfont); font-size: 22px; margin: 4px 0 8px; }
+  .now .ans { background: var(--soft); border-radius: 10px; padding: 8px 12px; margin-top: 6px; }
+  .now .note { background: #fff8e1; border: 1px dashed #d8b35a; border-radius: 10px; padding: 8px 12px; margin-top: 6px; }
+  .ctl { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .ctl .lbl { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; width: 64px; }
+  .tleft { font-family: var(--hfont); font-size: 26px; font-weight: 700; min-width: 70px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 6px 6px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; vertical-align: middle; }
+  th { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: .05em; }
+  tr.ok td:first-child { box-shadow: inset 3px 0 var(--ok); }
+  tr.no td:first-child { box-shadow: inset 3px 0 var(--bad); }
+  .sugg { font-size: 11px; color: var(--muted); }
+  .mk { display: inline-flex; gap: 4px; }
+  .mk .btn { padding: .25em .55em; }
+  .mk .btn.okon { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .mk .btn.noon { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .barrow { display: grid; grid-template-columns: 140px 1fr 40px; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
+  .barrow .track { height: 12px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .barrow .fill { height: 100%; background: var(--accent); }
+  .barrow.win { font-weight: 800; color: var(--ok); }
+  .barrow.win .fill { background: var(--ok); }
+  .scroll { max-height: 520px; overflow: auto; }
+  .join { font-size: 13px; word-break: break-all; }
+  .join b { font-size: 20px; letter-spacing: .1em; color: var(--accent); }
+  .offline { opacity: .5; }
+  .kbd { font-size: 11px; color: var(--muted); }
+  dialog { border: none; border-radius: 16px; padding: 20px; max-width: 440px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1 id="ttl">Host</h1>
+  <span class="pill" id="conn"><span class="dot"></span> offline</span>
+  <span class="pill" id="screens">0 screens</span>
+  <span class="grow"></span>
+  <select id="quizSel" title="Quiz"></select>
+  <button class="btn small" id="startQuiz">Start selected quiz</button>
+  <button class="btn small" id="resetBtn">Reset game…</button>
+  <a class="btn small" href="/admin" target="_blank">✎ Admin</a>
+  <a class="btn small" href="/screen" target="_blank">▣ Projector</a>
+  <a class="btn small" href="/play" target="_blank">📱 Phone</a>
+</div>
+<div class="grid">
+  <aside class="card"><h3>Run sheet</h3><div class="steps" id="steps"></div></aside>
+  <section class="main">
+    <div class="nav">
+      <button class="btn" id="back">◀ Back</button>
+      <button class="btn primary next" id="next"><span>Next ▶</span><small id="nextLbl"></small></button>
+    </div>
+    <div class="card now" id="now"></div>
+    <div class="card" id="answersCard"><h3>Answers</h3><div id="answers"></div></div>
+  </section>
+  <aside class="main">
+    <div class="card"><h3>Join</h3><div class="join" id="join"></div>
+      <div class="ctl"><button class="btn small" data-ov="lobby">Show join screen</button><button class="btn small" data-ov="scores">Show leaderboard</button><button class="btn small" id="newCode">New code</button></div></div>
+    <div class="card"><h3>Players &amp; scores <span id="pc"></span></h3><div class="scroll"><table id="players"></table></div></div>
+    <div class="kbd">Shortcuts: <b>→</b> / <b>Space</b> next · <b>←</b> back · <b>L</b> leaderboard · <b>P</b> play/pause media</div>
+  </aside>
+</div>
+<dialog id="resetDlg">
+  <h2 style="margin-bottom:10px">Reset the game?</h2>
+  <p class="muted">Goes back to the lobby and clears all answers and scores.</p>
+  <label class="row"><input type="checkbox" id="keepPlayers" checked> Keep players joined (they don't need to rejoin)</label>
+  <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn" id="rCancel">Cancel</button><button class="btn bad" id="rGo">Reset</button></div>
+</dialog>
+<script>
+const { $, $$, esc, rich, h } = W;
+let S = null;
+const sock = W.connect("host", onState, {
+  onStatus: (ok) => ($("#conn").innerHTML = `<span class="dot ${ok ? "on" : ""}"></span> ${ok ? "live" : "offline"}`),
+  onMessage: (m) => m.t === "error" && W.toast(m.message, "bad"),
+});
+const act = (a, extra = {}) => sock.send({ t: "host", a, ...extra });
+
+$("#next").onclick = () => act("next");
+$("#back").onclick = () => act("back");
+$$("[data-ov]").forEach((b) => (b.onclick = () => act("overlay", { name: b.dataset.ov })));
+$("#newCode").onclick = () => act("new_code");
+$("#resetBtn").onclick = () => $("#resetDlg").showModal();
+$("#rCancel").onclick = () => $("#resetDlg").close();
+$("#rGo").onclick = () => { act("reset", { keepPlayers: $("#keepPlayers").checked }); $("#resetDlg").close(); };
+$("#startQuiz").onclick = () => {
+  const id = $("#quizSel").value;
+  if (id === S.quizId) return W.toast("That quiz is already loaded. Use Reset to start over.");
+  act("reset", { quiz: id, keepPlayers: true });
+  W.toast("Quiz loaded", "ok");
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input,textarea,select")) return;
+  if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); act("next"); }
+  else if (e.key === "ArrowLeft") act("back");
+  else if (e.key.toLowerCase() === "l") act("overlay", { name: "scores" });
+  else if (e.key.toLowerCase() === "p") act("media", { do: S && S.screenMedia && S.screenMedia.state === "playing" ? "pause" : "play" });
+});
+
+let lastStepsKey = "";
+function onState(s) {
+  S = s;
+  W.applyTheme(s.settings.theme);
+  $("#ttl").textContent = s.settings.title;
+  $("#screens").textContent = `${s.screens} screen${s.screens === 1 ? "" : "s"}`;
+  $("#screens").style.color = s.screens ? "" : "var(--bad)";
+  // quiz select
+  const qsKey = JSON.stringify(s.quizzes) + s.quizId;
+  if ($("#quizSel").dataset.k !== qsKey) {
+    $("#quizSel").dataset.k = qsKey;
+    $("#quizSel").innerHTML = s.quizzes.map((q) => `<option value="${q.id}" ${q.id === s.quizId ? "selected" : ""}>${esc(q.title)}${q.id === s.quizId ? " (live)" : ""}</option>`).join("");
+  }
+  renderSteps(s);
+  renderNow(s);
+  renderAnswers(s);
+  renderPlayers(s);
+  $("#join").innerHTML = `<div>${esc(s.joinUrl)}</div>${s.settings.requireCode ? `<div>Code: <b>${s.joinCode}</b></div>` : '<div class="muted">No join code required</div>'}`;
+  $$("[data-ov]").forEach((b) => b.classList.toggle("on", s.overlay === b.dataset.ov));
+  const nx = s.steps[s.step.i + 1];
+  $("#nextLbl").textContent = s.overlay ? "Close overlay" : nx ? nx.label : "End";
+  $("#next").disabled = !nx && !s.overlay;
+  $("#back").disabled = s.step.i === 0 && !s.overlay;
+}
+
+function renderSteps(s) {
+  const key = JSON.stringify(s.steps) + s.step.i;
+  if (key === lastStepsKey) return;
+  lastStepsKey = key;
+  const names = { lobby: "Lobby", media: "Media", question: "Ask", answers: "Guesses", reveal: "Reveal", scores: "Scores", slide: "Slide", final: "Final" };
+  let prevQ = null;
+  $("#steps").innerHTML = s.steps.map((st, i) => {
+    const qs = st.q && st.q !== prevQ;
+    prevQ = st.q || prevQ;
+    const lbl = st.k === "question" && st.num ? `Q${st.num}. ${st.label.replace(/^Question: /, "")}` : st.label;
+    return `<div class="stp ${i === s.step.i ? "cur" : i < s.step.i ? "done" : ""} ${qs ? "qstart" : ""}" data-i="${i}" title="${esc(st.label)}"><span class="k">${names[st.k]}</span><span>${esc(lbl)}</span></div>`;
+  }).join("");
+  $$("#steps .stp").forEach((el) => (el.onclick = () => act("goto", { i: +el.dataset.i })));
+  const cur = $("#steps .cur");
+  cur && cur.scrollIntoView({ block: "nearest" });
+}
+
+function timerControls(s) {
+  const r = s.round;
+  if (!r) return "";
+  return `<div class="ctl"><span class="lbl">Timer</span><span class="tleft" id="tleft"></span>
+    ${r.paused != null ? '<button class="btn small" data-t="resume">▶ Resume</button>' : r.endsAt && r.open ? '<button class="btn small" data-t="pause">❚❚ Pause</button>' : ""}
+    <button class="btn small" data-t="add" data-s="10">+10s</button><button class="btn small" data-t="add" data-s="30">+30s</button><button class="btn small" data-t="add" data-s="60">+60s</button>
+    ${r.open ? '<button class="btn small bad" data-t="stop">■ Close answers</button>' : '<button class="btn small" data-t="reopen">↺ Reopen answers</button>'}
+    ${r.endsAt && r.open ? '<button class="btn small" data-t="untimed">No time limit</button>' : ""}
+    <button class="btn small" id="restartQ" title="Clears every answer to this question">⟲ Restart question</button></div>`;
+}
+
+function mediaControls(s, items) {
+  const playable = items.some((m) => m && (m.kind === "video" || m.kind === "audio"));
+  if (!playable) return "";
+  const sm = s.screenMedia;
+  const st = sm ? (sm.state === "blocked" ? '<span style="color:var(--bad);font-weight:700">Blocked: click the projector window once</span>' : esc(sm.state)) : "–";
+  return `<div class="ctl"><span class="lbl">Media</span><button class="btn small" data-m="play">▶ Play</button><button class="btn small" data-m="pause">❚❚ Pause</button><button class="btn small" data-m="replay">⟲ From start</button><span class="muted">Screen: ${st}</span></div>`;
+}
+
+function renderNow(s) {
+  const k = s.step.k, q = s.q;
+  const kinds = { lobby: "Lobby / welcome screen", media: s.step.part === "before" ? "Media before question" : "Media after reveal", question: "Question open", answers: "Showing guesses", reveal: "Reveal", scores: "Scoreboard", slide: "Slide", final: "Final results" };
+  let html = `<div class="kind">${kinds[k]}${s.overlay ? ` · overlay: ${s.overlay}` : ""}</div>`;
+  let items = [];
+  if (k === "lobby") {
+    html += `<div class="qt">${esc(s.settings.title)}</div><div class="muted">${s.playerCount} joined. Press Next to begin.</div>`;
+    items = s.lobbyMedia || [];
+  } else if (k === "final") {
+    html += `<div class="qt">Final podium</div>`;
+    items = s.finalMedia || [];
+  } else if (k === "media") {
+    const m = s.stepMedia || {};
+    html += `<div class="qt">${esc(m.caption || m.src || m.text || m.kind)}</div><div class="muted">${esc(m.kind)} · advance: ${esc(m.advance)}${m.advance === "seconds" ? ` (${m.advanceSeconds}s)` : ""}</div>`;
+    items = [m];
+  }
+  if (q && k !== "media") {
+    html += `<div class="qt">${q.num ? `Q${q.num}. ` : ""}${rich(q.text)}</div>
+      <div class="muted">${esc(q.type)}${q.options.length ? " · " + q.options.map(esc).join(" / ") : ""}</div>
+      ${q.type !== "slide" && q.type !== "poll" ? `<div class="ans"><b>Couple's answer:</b> ${esc(q.answer)}${q.accept && q.accept.length ? `<div class="sugg">Also accepted: ${q.accept.map(esc).join(", ")}</div>` : ""}</div>` : ""}
+      ${q.hostNote ? `<div class="note">📝 ${rich(q.hostNote)}</div>` : ""}`;
+    if (k === "question" || k === "slide") items = q.during || [];
+    if (k === "question") html += timerControls(s);
+  }
+  html += mediaControls(s, items);
+  const now = $("#now");
+  const key = html;
+  if (now.dataset.k !== key) {
+    now.dataset.k = key;
+    now.innerHTML = html;
+    $$("[data-t]", now).forEach((b) => (b.onclick = () => act("timer", { do: b.dataset.t, seconds: +b.dataset.s || 15 })));
+    $$("[data-m]", now).forEach((b) => (b.onclick = () => act("media", { do: b.dataset.m })));
+    const rq = $("#restartQ");
+    if (rq) rq.onclick = () => confirmBtn(rq, () => act("restart_question"));
+  }
+}
+
+function confirmBtn(btn, fn) {
+  if (btn.dataset.armed) { fn(); return; }
+  btn.dataset.armed = "1";
+  const t = btn.textContent;
+  btn.textContent = "Click again to confirm";
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = t; }, 2500);
+}
+
+function renderAnswers(s) {
+  const q = s.q, card = $("#answersCard");
+  if (!q || q.type === "slide" || !s.round) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const rows = s.answers || [];
+  let html = `<div class="row" style="margin-bottom:8px"><b>${rows.length}</b> of ${s.playerCount} answered <span class="grow"></span>
+    ${q.type !== "poll" ? `<button class="btn small" id="acceptAll">Use suggestions</button><button class="btn small" data-all="1">All ✓</button><button class="btn small" data-all="0">All ✗</button>` : ""}</div>`;
+  if (s.dist) {
+    const tot = s.dist.reduce((a, b) => a + b, 0) || 1;
+    html += s.dist.map((n, i) => `<div class="barrow ${(q.correct || []).includes(i) && q.type !== "poll" ? "win" : ""}"><span>${esc(q.options[i])}</span><div class="track"><div class="fill" style="width:${(n / tot) * 100}%"></div></div><b>${n}</b></div>`).join("");
+  }
+  if (rows.length) {
+    html += `<div class="scroll"><table><tr><th>Player</th><th>Answer</th><th>Time</th>${q.type !== "poll" ? "<th>Mark</th><th>Pts</th>" : ""}</tr>${rows.map((r) => {
+      const c = r.correct;
+      const sugg = r.mark === null || r.mark === undefined ? `<div class="sugg">auto: ${r.auto === true ? "right" : r.auto === false ? "wrong" : "–"}</div>` : `<div class="sugg">set by you</div>`;
+      return `<tr class="${c ? "ok" : c === false ? "no" : ""}"><td>${esc(r.name)}${r.table ? ` <span class="muted">T${r.table}</span>` : ""}</td><td>${esc(r.value)}</td><td class="muted">${r.secs}s</td>
+        ${q.type !== "poll" ? `<td><span class="mk"><button class="btn small ${r.mark === true ? "okon" : ""}" data-mk="${r.id}" data-c="1">✓</button><button class="btn small ${r.mark === false ? "noon" : ""}" data-mk="${r.id}" data-c="0">✗</button>${r.mark !== null && r.mark !== undefined ? `<button class="btn small ghost" data-mk="${r.id}" data-c="">auto</button>` : ""}</span>${sugg}</td><td>${r.points || 0}</td>` : ""}</tr>`;
+    }).join("")}</table></div>`;
+  } else html += '<div class="muted">No answers yet.</div>';
+  const box = $("#answers");
+  if (box.dataset.k === html) return;
+  box.dataset.k = html;
+  box.innerHTML = html;
+  $$("[data-mk]", box).forEach((b) => (b.onclick = () => act("mark", { q: q.id, pid: b.dataset.mk, correct: b.dataset.c === "" ? null : b.dataset.c === "1" })));
+  $$("[data-all]", box).forEach((b) => (b.onclick = () => act("mark_all", { correct: b.dataset.all === "1" })));
+  const aa = $("#acceptAll", box);
+  if (aa) aa.onclick = () => act("clear_marks");
+}
+
+function renderPlayers(s) {
+  const online = new Set(s.online);
+  $("#pc").textContent = `(${s.scores.length})`;
+  const html = `<tr><th>#</th><th>Name</th><th>Pts</th><th></th></tr>` + s.scores.map((r) => `<tr class="${online.has(r.id) ? "" : "offline"}">
+    <td>${r.rank}</td><td><span class="dot ${online.has(r.id) ? "on" : ""}"></span> ${esc(r.name)}${r.table ? ` <span class="muted">T${r.table}</span>` : ""}</td><td><b>${r.score}</b></td>
+    <td style="white-space:nowrap"><button class="btn small" data-adj="${r.id}" data-d="1" title="+1 point">+1</button><button class="btn small" data-adj="${r.id}" data-d="-1" title="-1 point">−1</button>
+    <button class="btn small ghost" data-ren="${r.id}" title="Rename">✎</button><button class="btn small ghost" data-kick="${r.id}" title="Remove">✕</button></td></tr>`).join("");
+  const t = $("#players");
+  if (t.dataset.k === html) return;
+  t.dataset.k = html;
+  t.innerHTML = html;
+  $$("[data-adj]", t).forEach((b) => (b.onclick = () => act("adjust", { pid: b.dataset.adj, delta: +b.dataset.d })));
+  $$("[data-ren]", t).forEach((b) => (b.onclick = () => {
+    const p = s.scores.find((x) => x.id === b.dataset.ren);
+    const name = prompt("New name", p ? p.name : "");
+    if (name) act("rename", { pid: b.dataset.ren, name });
+  }));
+  $$("[data-kick]", t).forEach((b) => (b.onclick = () => confirmBtn(b, () => act("kick", { pid: b.dataset.kick }))));
+}
+
+setInterval(() => {
+  const el = $("#tleft");
+  if (!el || !S || !S.round) return;
+  const r = S.round;
+  if (r.paused != null) el.textContent = W.fmtSecs(r.paused) + "s ❚❚";
+  else if (!r.endsAt) el.textContent = r.open ? "∞" : "closed";
+  else { const left = r.endsAt - W.now(); el.textContent = left > 0 && !r.closed ? W.fmtSecs(left) + "s" : "closed"; }
+}, 200);
+</script>
+</body>
+</html>

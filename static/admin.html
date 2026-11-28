@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wedding Trivia · Admin</title>
+<link rel="stylesheet" href="/static/theme.css">
+<script src="/static/common.js"></script>
+<style>
+  /* the admin UI keeps its own neutral look; the quiz theme is previewed, not applied */
+  :root { --bg: #f6f3f1; --surface: #fff; --text: #2e2629; --muted: #7d7275; --accent: #b5657a; --accent2: #c8a165; --hfont: "Playfair Display", Georgia, serif; --bfont: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { font-size: 14px; }
+  .topbar { position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; align-items: center; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .topbar h1 { font-size: 18px; margin-right: 8px; }
+  .topbar select { width: auto; min-width: 220px; padding: .4em .6em; }
+  .status { font-size: 12px; color: var(--muted); min-width: 80px; }
+  .status.err { color: var(--bad); font-weight: 700; }
+  .tabs { display: flex; gap: 4px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 53px; z-index: 19; }
+  .tab { padding: 10px 14px; cursor: pointer; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; }
+  .tab.on { color: var(--accent); border-color: var(--accent); }
+  .page { padding: 16px; }
+  .split { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .split { grid-template-columns: 1fr; } .qlist { position: static !important; max-height: none !important; } }
+  .card { padding: 16px; }
+  .card + .card { margin-top: 14px; }
+  .card h2 { font-size: 18px; margin-bottom: 4px; }
+  .card h3 { font-size: 13px; font-family: var(--bfont); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 14px; }
+  .fields .wide { grid-column: 1 / -1; }
+  .f > span { display: block; font-weight: 700; font-size: 12px; margin-bottom: 4px; }
+  .chk { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+  .chk input { margin-top: 2px; }
+  .chk b { display: block; font-size: 13px; }
+  .chk small { color: var(--muted); }
+  textarea { min-height: 70px; resize: vertical; }
+  .qlist { position: sticky; top: 112px; max-height: calc(100vh - 128px); display: flex; flex-direction: column; }
+  .qitems { overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px; flex: 1; }
+  .qi { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+  .qi:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .qi.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .qi.skip { opacity: .5; }
+  .qi.drag { opacity: .4; }
+  .qi.over { border-top: 3px solid var(--accent); }
+  .qi .n { font-weight: 800; color: var(--accent); text-align: center; font-size: 13px; }
+  .qi .t { overflow: hidden; }
+  .qi .t div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .qi .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+  .bdg { font-size: 10px; padding: 1px 6px; border-radius: 99px; background: #f0eaea; color: var(--muted); font-weight: 700; }
+  .bdg.type { background: var(--soft); color: var(--accent); }
+  .qi .grip { cursor: grab; color: var(--muted); font-size: 16px; }
+  .typebar { display: flex; flex-wrap: wrap; gap: 6px; }
+  .typebtn { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; background: var(--surface); text-align: left; flex: 1 1 130px; }
+  .typebtn b { display: block; font-size: 13px; }
+  .typebtn small { color: var(--muted); font-size: 11px; }
+  .typebtn.on { border-color: var(--accent); background: var(--soft); }
+  .opt-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .opt-row .ok { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg label { padding: 7px 12px; cursor: pointer; border-right: 1px solid var(--line); font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .seg label:last-child { border-right: none; }
+  .seg input { display: none; }
+  .seg label:has(input:checked) { background: var(--accent); color: #fff; }
+  .msec { border: 1px dashed color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 12px; padding: 12px; background: #fdfbfa; }
+  .msec.dragover { background: var(--soft); border-style: solid; }
+  .msec + .msec { margin-top: 12px; }
+  .msec > .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .msec > .head b { font-size: 14px; }
+  .mitem { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin-bottom: 8px; }
+  .thumb { width: 96px; height: 72px; border-radius: 8px; background: #f0eaea; display: grid; place-items: center; overflow: hidden; font-size: 26px; color: var(--muted); }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; }
+  .mitem .mrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .mitem .mrow > input { flex: 1; min-width: 160px; }
+  .mitem select { width: auto; }
+  .mitem details { margin-top: 6px; }
+  .mitem summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--accent); }
+  .mopts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+  .mopts .f > span { font-size: 11px; }
+  .mopts input, .mopts select { padding: .35em .5em; }
+  .stack { display: flex; flex-direction: column; gap: 6px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+  .lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .lf { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; cursor: default; }
+  .lf.pick { cursor: pointer; }
+  .lf.pick:hover { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .lf .pv { height: 120px; background: #f0eaea; display: grid; place-items: center; font-size: 34px; color: var(--muted); }
+  .lf .pv img, .lf .pv video { width: 100%; height: 100%; object-fit: cover; }
+  .lf .meta { padding: 8px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .lf .meta b { word-break: break-all; font-size: 12px; }
+  .lf .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+  .drop { border: 2px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 14px; padding: 24px; text-align: center; color: var(--muted); background: #fdfbfa; margin-bottom: 14px; }
+  .drop.dragover { background: var(--soft); border-color: var(--accent); }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .preset { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; cursor: pointer; background: var(--surface); display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 12px; }
+  .preset i { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.1); }
+  .preview { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; aspect-ratio: 16/9; position: relative; background: #000; }
+  .preview iframe { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .colors .f { display: flex; align-items: center; gap: 8px; }
+  .colors .f > span { margin: 0; }
+  dialog { border: none; border-radius: 16px; padding: 0; width: min(920px, 94vw); max-height: 88vh; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  dialog::backdrop { background: rgba(30, 20, 20, .45); }
+  .dlg-head { display: flex; gap: 10px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 2; flex-wrap: wrap; }
+  .dlg-body { padding: 16px 18px; overflow: auto; max-height: calc(88vh - 70px); }
+  .progress { position: fixed; right: 16px; bottom: 16px; z-index: 100; width: 280px; padding: 12px; }
+  .progress .bar { height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; margin-top: 6px; }
+  .progress .bar i { display: block; height: 100%; background: var(--accent); width: 0; }
+  .editor-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .editor-head h2 { flex: 1; }
+  kbd { background: #f0eaea; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>💍 Trivia Admin</h1>
+  <select id="quizSel"></select>
+  <button class="btn small" id="newQuiz">＋ New</button>
+  <button class="btn small" id="dupQuiz">Duplicate</button>
+  <button class="btn small" id="delQuiz">Delete</button>
+  <button class="btn small" id="importBtn">Import</button>
+  <button class="btn small" id="exportBtn">Export</button>
+  <input type="file" id="importFile" accept=".json,application/json" class="hidden">
+  <span class="status" id="status"></span>
+  <span class="grow"></span>
+  <span id="liveBadge"></span>
+  <a class="btn small" href="/host" target="_blank">▶ Host panel</a>
+  <a class="btn small" href="/screen" target="_blank">▣ Projector</a>
+  <a class="btn small" href="/play" target="_blank">📱 Phone</a>
+</div>
+<div class="tabs">
+  <div class="tab on" data-tab="questions">Questions</div>
+  <div class="tab" data-tab="look">Event &amp; look</div>
+  <div class="tab" data-tab="rules">Game rules</div>
+  <div class="tab" data-tab="media">Media library</div>
+</div>
+<div class="page" id="page"></div>
+
+<dialog id="picker">
+  <div class="dlg-head"><b style="font-size:16px">Choose media</b>
+    <span class="seg" id="pickFilter"></span><span class="grow"></span>
+    <button class="btn small primary" id="pickUpload">⬆ Upload new</button>
+    <button class="btn small" id="pickClose">Close</button></div>
+  <div class="dlg-body"><div class="lib" id="pickGrid"></div></div>
+</dialog>
+<dialog id="newDlg">
+  <div class="dlg-head"><b style="font-size:16px">New quiz</b></div>
+  <div class="dlg-body stack">
+    <label class="f"><span>Title</span><input id="newTitle" value="How Well Do You Know the Couple?"></label>
+    <label class="chk"><input type="radio" name="nk" value="blank" checked><div><b>Blank quiz</b><small>Start from scratch</small></div></label>
+    <label class="chk"><input type="radio" name="nk" value="sample"><div><b>Sample wedding quiz</b><small>8 example questions of every type to edit</small></div></label>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" id="newCancel">Cancel</button><button class="btn primary" id="newGo">Create</button></div>
+  </div>
+</dialog>
+<input type="file" id="uploadInput" multiple accept="image/*,video/*,audio/*" class="hidden">
+<script>
+const { $, $$, esc, h } = W;
+let quiz = null, quizzes = [], activeId = null, info = null;
+let tab = "questions", curQ = 0, library = [], saveTimer = null, saving = false, pendingSave = false;
+const openDetails = new Set();
+
+const TYPES = {
+  text: { name: "Guess the answer", desc: "Guests type what they think the couple said", icon: "✍" },
+  couple: { name: "Who's more likely", desc: "Pick one of the couple (or both)", icon: "💑" },
+  choice: { name: "Multiple choice", desc: "Pick from options you write", icon: "☰" },
+  truefalse: { name: "True or false", desc: "Two options", icon: "✔✘" },
+  number: { name: "Number guess", desc: "Closest guess wins", icon: "#" },
+  poll: { name: "Poll", desc: "No right answer, just results", icon: "📊" },
+  slide: { name: "Slide / intro", desc: "Info screen, video or photos; no answers", icon: "🖼" },
+};
+const FONTS = ["Playfair Display", "Cormorant Garamond", "Lora", "Libre Baskerville", "Cinzel", "Marcellus", "EB Garamond", "Lato", "Montserrat", "Poppins", "Raleway", "Nunito", "Josefin Sans", "Quicksand",
+  "Great Vibes", "Dancing Script", "Parisienne", "Allura", "Sacramento", "Pinyon Script", "Alex Brush", "Tangerine", "Italianno", "Mukta", "Noto Sans Devanagari"];
+const PRESETS = {
+  "Blush & Gold": { bg: "#fbf5ef", surface: "#ffffff", text: "#3d2c2e", muted: "#8c7a76", accent: "#b5657a", accent2: "#c8a165" },
+  "Sage Garden": { bg: "#f3f5ef", surface: "#ffffff", text: "#2f3a2f", muted: "#758070", accent: "#6f8f6a", accent2: "#c2a46b" },
+  "Navy & Gold": { bg: "#0f1b2d", surface: "#182a44", text: "#f3ede0", muted: "#a9b4c4", accent: "#d4af6a", accent2: "#e8cf9a" },
+  "Classic Ivory": { bg: "#fffdf8", surface: "#ffffff", text: "#222222", muted: "#777777", accent: "#2b2b2b", accent2: "#b8975a" },
+  "Burgundy Night": { bg: "#2a0f14", surface: "#3a1820", text: "#f8e9e4", muted: "#c9a9a6", accent: "#e3a6ae", accent2: "#d8b26e" },
+  "Marigold": { bg: "#fff6e6", surface: "#ffffff", text: "#4a1a10", muted: "#8a5a40", accent: "#c0262d", accent2: "#e89a1c" },
+  "Lavender": { bg: "#f6f3fb", surface: "#ffffff", text: "#34294a", muted: "#8378a0", accent: "#8c6bb8", accent2: "#d6a8c4" },
+  "Midnight": { bg: "#121212", surface: "#1e1e1e", text: "#f5f5f5", muted: "#a0a0a0", accent: "#e6b3c3", accent2: "#c9a96e" },
+};
+
+// ---------------------------------------------------------------- API
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+async function init() {
+  info = await api("GET", "/api/info");
+  await refreshQuizzes();
+  const want = localStorage.getItem("admin-quiz");
+  await openQuiz(quizzes.find((q) => q.id === want) ? want : activeId || quizzes[0].id);
+  loadLibrary();
+}
+
+async function refreshQuizzes() {
+  const d = await api("GET", "/api/quizzes");
+  quizzes = d.quizzes;
+  activeId = d.active;
+  $("#quizSel").innerHTML = quizzes.map((q) => `<option value="${q.id}">${esc(q.title)}${q.id === activeId ? " ● live" : ""}</option>`).join("");
+  if (quiz) $("#quizSel").value = quiz.id;
+  renderLive();
+}
+
+function renderLive() {
+  if (!quiz) return;
+  const live = quiz.id === activeId;
+  $("#liveBadge").innerHTML = live ? `<span class="pill" title="Edits show up in the running game right away">● Live in the game</span>`
+    : `<button class="btn small gold" id="makeLive">Use this quiz in the game</button>`;
+  const ml = $("#makeLive");
+  if (ml) ml.onclick = async () => {
+    await flushSave();
+    await api("POST", `/api/quizzes/${quiz.id}/activate`, { keepPlayers: true });
+    W.toast("Game switched to this quiz (back to the lobby)", "ok");
+    refreshQuizzes();
+  };
+}
+
+async function openQuiz(id) {
+  await flushSave();
+  quiz = await api("GET", `/api/quizzes/${id}`);
+  localStorage.setItem("admin-quiz", id);
+  $("#quizSel").value = id;
+  curQ = Math.min(curQ, Math.max(0, quiz.questions.length - 1));
+  renderLive();
+  render();
+}
+
+function scheduleSave() {
+  setStatus("Unsaved changes…");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(doSave, 600);
+}
+async function doSave() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (saving) { pendingSave = true; return; }
+  saving = true;
+  setStatus("Saving…");
+  try {
+    await api("PUT", `/api/quizzes/${quiz.id}`, quiz);
+    setStatus("All changes saved ✓");
+    const entry = quizzes.find((q) => q.id === quiz.id);
+    if (entry && entry.title !== quiz.settings.title) refreshQuizzes();
+  } catch (e) {
+    setStatus("Save failed: " + e.message, true);
+  }
+  saving = false;
+  if (pendingSave) { pendingSave = false; doSave(); }
+}
+async function flushSave() { if (saveTimer) await doSave(); }
+function setStatus(t, err) { const s = $("#status"); s.textContent = t; s.classList.toggle("err", !!err); }
+window.addEventListener("beforeunload", (e) => { if (saveTimer || saving) { doSave(); e.preventDefault(); e.returnValue = ""; } });
+
+// ---------------------------------------------------------------- binding
+function getPath(path) { return path.split(".").reduce((o, k) => (o == null ? o : o[k]), quiz); }
+function setPath(path, val) {
+  const ks = path.split(".");
+  const last = ks.pop();
+  const o = ks.reduce((o, k) => o[k], quiz);
+  o[last] = val;
+}
+function readInput(el) {
+  const t = el.dataset.type;
+  if (el.type === "checkbox") return el.checked;
+  if (el.type === "radio") return t === "int" ? +el.value : el.value;
+  const v = el.value;
+  if (t === "num") return v === "" ? null : Number(v);
+  if (t === "int") return v === "" ? 0 : parseInt(v, 10);
+  if (t === "lines") return v.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (t === "nullbool") return v === "" ? null : v === "1";
+  return v;
+}
+document.addEventListener("input", (e) => {
+  const el = e.target.closest("[data-bind]");
+  if (!el) return;
+  if (el.type === "radio" && !el.checked) return;
+  setPath(el.dataset.bind, readInput(el));
+  scheduleSave();
+  if (el.dataset.re !== undefined && e.type === "input" && el.tagName !== "SELECT" && el.type !== "checkbox" && el.type !== "radio") renderSoft();
+});
+document.addEventListener("change", (e) => {
+  const el = e.target.closest("[data-bind]");
+  if (!el) return;
+  if (/\.(src|backgroundImage|logo)$/.test(el.dataset.bind)) render();
+  else if (el.dataset.re !== undefined && (el.tagName === "SELECT" || el.type === "checkbox" || el.type === "radio")) render();
+  else if (el.dataset.re !== undefined) renderSoft();
+});
+function val(v) { return v === null || v === undefined ? "" : esc(v); }
+
+// field helpers
+const inp = (path, label, opts = {}) => `<label class="f ${opts.wide ? "wide" : ""}"><span>${label}</span>
+  <input data-bind="${path}" ${opts.type ? `type="${opts.type}"` : ""} ${opts.num ? 'data-type="num" type="number" step="any"' : ""} ${opts.re ? "data-re" : ""}
+   value="${val(getPath(path))}" placeholder="${esc(opts.ph || "")}" ${opts.list ? `list="${opts.list}"` : ""}>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</label>`;
+const area = (path, label, opts = {}) => `<label class="f ${opts.wide !== false ? "wide" : ""}"><span>${label}</span>
+  <textarea data-bind="${path}" ${opts.lines ? 'data-type="lines"' : ""} ${opts.re ? "data-re" : ""} rows="${opts.rows || 3}" placeholder="${esc(opts.ph || "")}">${esc(opts.lines ? (getPath(path) || []).join("\n") : getPath(path) || "")}</textarea>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</label>`;
+const chk = (path, label, hint, opts = {}) => `<label class="chk ${opts.wide ? "wide" : ""}"><input type="checkbox" data-bind="${path}" ${opts.re ? "data-re" : ""} ${getPath(path) ? "checked" : ""}><div><b>${label}</b>${hint ? `<small>${hint}</small>` : ""}</div></label>`;
+const sel = (path, label, options, opts = {}) => {
+  const cur = getPath(path);
+  const curS = cur === null || cur === undefined ? "" : cur === true ? "1" : cur === false ? "0" : String(cur);
+  return `<label class="f ${opts.wide ? "wide" : ""}"><span>${label}</span><select data-bind="${path}" ${opts.type ? `data-type="${opts.type}"` : ""} ${opts.re ? "data-re" : ""}>
+    ${options.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === curS ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</label>`;
+};
+const triSel = (path, label, defVal, opts = {}) => sel(path, label, [["", `Quiz default (${defVal ? "yes" : "no"})`], ["1", "Yes"], ["0", "No"]], { type: "nullbool", re: true, ...opts });
+
+// ---------------------------------------------------------------- render
+$$(".tab").forEach((t) => (t.onclick = () => { tab = t.dataset.tab; $$(".tab").forEach((x) => x.classList.toggle("on", x === t)); render(); }));
+
+function render() {
+  const y = window.scrollY;
+  const page = $("#page");
+  if (tab === "questions") page.innerHTML = renderQuestions();
+  else if (tab === "look") page.innerHTML = renderLook();
+  else if (tab === "rules") page.innerHTML = renderRules();
+  else page.innerHTML = renderLibraryPage();
+  wire();
+  window.scrollTo(0, y);
+}
+// light refresh (question list labels) without touching the editor where the user types
+function renderSoft() {
+  if (tab === "questions") {
+    const l = $("#qitems");
+    if (l) { l.innerHTML = qItems(); wireList(); }
+  }
+}
+
+function qNumbers() {
+  let n = 0;
+  return quiz.questions.map((q) => (q.type === "slide" || q.skip ? null : ++n));
+}
+
+function qItems() {
+  const nums = qNumbers();
+  const S = quiz.settings;
+  return quiz.questions.map((q, i) => {
+    const timer = q.type === "slide" ? null : (q.timer ?? S.defaultTimer) ? `${q.seconds || S.defaultSeconds}s` : "no timer";
+    const media = ["before", "during", "after"].map((p) => q[p].length).reduce((a, b) => a + b, 0);
+    return `<div class="qi ${i === curQ ? "sel" : ""} ${q.skip ? "skip" : ""}" draggable="true" data-i="${i}">
+      <span class="n">${nums[i] ? nums[i] : TYPES[q.type].icon}</span>
+      <div class="t"><div>${esc(q.text || q.label || "(empty question)")}</div>
+        <div class="badges"><span class="bdg type">${TYPES[q.type].name}</span>${timer ? `<span class="bdg">⏱ ${timer}</span>` : ""}${media ? `<span class="bdg">🎞 ${media}</span>` : ""}${q.skip ? '<span class="bdg">hidden</span>' : ""}</div></div>
+      <span class="grip" title="Drag to reorder">⋮⋮</span></div>`;
+  }).join("");
+}
+
+function renderQuestions() {
+  const q = quiz.questions[curQ];
+  return `<div class="split">
+    <div class="card qlist">
+      <div class="row" style="margin-bottom:10px"><h3 style="margin:0" class="grow">${quiz.questions.length} items</h3>
+        <button class="btn small primary" id="addQ">＋ Add question</button></div>
+      <div class="qitems" id="qitems">${qItems()}</div>
+      ${quiz.questions.length ? "" : '<div class="empty">No questions yet.<br>Click <b>Add question</b> to start.</div>'}
+    </div>
+    <div>${q ? renderEditor(q, curQ) : '<div class="card empty">Add your first question on the left.</div>'}</div></div>`;
+}
+
+function renderEditor(q, i) {
+  const P = `questions.${i}`;
+  const S = quiz.settings;
+  const nums = qNumbers();
+  const isSlide = q.type === "slide";
+  let answer = "";
+  if (q.type === "text") {
+    answer = `<div class="fields">${inp(P + ".answer", "The couple's answer", { wide: true, ph: "e.g. Paris", hint: "Shown on the big screen at the reveal." })}
+      ${area(P + ".accept", "Also accept (one per line)", { lines: true, ph: "paris france\nthe eiffel tower", hint: "Spelling mistakes, spacing and capital letters are forgiven automatically. You can still mark any answer right or wrong live from the host panel." })}</div>`;
+  } else if (q.type === "choice" || q.type === "poll") {
+    const poll = q.type === "poll";
+    answer = `<div>${q.options.map((o, j) => `<div class="opt-row">
+        ${poll ? `<span class="bdg">${"ABCDEFGHIJ"[j] || j + 1}</span>` : `<label class="ok"><input type="checkbox" data-correct="${j}" ${q.correct.includes(j) ? "checked" : ""}> correct</label>`}
+        <input data-bind="${P}.options.${j}" value="${val(o)}" placeholder="Option ${j + 1}" data-re>
+        <span class="row"><button class="btn small ghost" data-optmove="${j}" data-d="-1" title="Move up">↑</button><button class="btn small ghost" data-optmove="${j}" data-d="1" title="Move down">↓</button><button class="btn small ghost" data-optdel="${j}" title="Remove">✕</button></span></div>`).join("")}
+      <button class="btn small" id="addOpt">＋ Add option</button>
+      ${!poll ? '<div class="hint">Tick every option that counts as right (usually one).</div>' : '<div class="hint">Polls have no right answer. The screen shows how guests voted. No points.</div>'}</div>`;
+  } else if (q.type === "couple") {
+    const opts = [S.partnerA, S.partnerB, "Both"];
+    answer = `<div class="stack"><div class="seg">${opts.map((o, j) => (j < 2 || q.allowBoth) ? `<label><input type="radio" name="cpl" data-correctone="${j}" ${q.correct[0] === j ? "checked" : ""}>${esc(o)}</label>` : "").join("")}</div>
+      ${chk(P + ".allowBoth", 'Let guests pick "Both"', "Adds a third option", { re: true })}
+      <div class="hint">Names come from <b>Event &amp; look</b> (${esc(S.partnerA)} &amp; ${esc(S.partnerB)}).</div></div>`;
+  } else if (q.type === "truefalse") {
+    const o = q.options.length >= 2 ? q.options : ["True", "False"];
+    if (q.options.length < 2) q.options = o.slice();
+    answer = `<div class="stack"><div class="fields">${inp(P + ".options.0", "Option 1 label", { re: true })}${inp(P + ".options.1", "Option 2 label", { re: true })}</div>
+      <div class="seg">${o.slice(0, 2).map((x, j) => `<label><input type="radio" name="tf" data-correctone="${j}" ${q.correct[0] === j ? "checked" : ""}>${esc(x)} is right</label>`).join("")}</div></div>`;
+  } else if (q.type === "number") {
+    answer = `<div class="fields">${inp(P + ".answer", "The couple's answer (number)", { ph: "e.g. 26" })}${inp(P + ".unit", "Unit (optional)", { ph: "months, cups, years…" })}
+      ${inp(P + ".tolerance", "Also right if within ±", { num: true, ph: "0", hint: "e.g. 2 means 24–28 also count" })}
+      ${chk(P + ".closest", "Closest guess wins", "The nearest guess(es) count as right even if outside the range")}</div>`;
+  }
+  const timerDefault = S.defaultTimer ? `on, ${S.defaultSeconds}s` : "off";
+  const timerOn = q.timer ?? S.defaultTimer;
+  return `<div class="card">
+    <div class="editor-head"><h2>${nums[i] ? `Question ${nums[i]}` : TYPES[q.type].name}</h2>
+      <button class="btn small" id="dupQ">Duplicate</button>
+      <button class="btn small" data-qmove="-1" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn small" data-qmove="1" ${i === quiz.questions.length - 1 ? "disabled" : ""}>↓</button>
+      <button class="btn small" id="showNow" title="Jump the running game to this question">▣ Show on projector now</button>
+      <button class="btn small bad" id="delQ">Delete</button></div>
+    <h3>Type</h3>
+    <div class="typebar">${Object.entries(TYPES).map(([k, t]) => `<div class="typebtn ${q.type === k ? "on" : ""}" data-type-pick="${k}"><b>${t.icon} ${t.name}</b><small>${t.desc}</small></div>`).join("")}</div>
+  </div>
+  <div class="card"><h3>${isSlide ? "Slide content" : "Question"}</h3><div class="fields">
+    ${inp(P + ".label", "Small heading (optional)", { wide: true, re: true, ph: isSlide ? "Round 2" : "e.g. How they met" })}
+    ${area(P + ".text", isSlide ? "Text on the slide" : "Question", { re: true, rows: 3, ph: isSlide ? "Let's get to know the couple!" : "Who said I love you first?", hint: "Tip: wrap words in **double stars** to highlight them. New lines are kept." })}
+  </div></div>
+  ${isSlide ? "" : `<div class="card"><h3>${q.type === "poll" ? "Options" : "Answer"}</h3>${answer}
+    <div class="fields" style="margin-top:12px">${area(P + ".explanation", q.type === "poll" ? "Note shown with the results (optional)" : "Fun fact / story at the reveal (optional)", { rows: 2, ph: "They met at a friend's birthday party…" })}</div></div>`}
+  ${isSlide ? "" : `<div class="card"><h3>Time &amp; points</h3><div class="fields">
+    ${sel(P + ".timer", "Timer", [["", `Quiz default (${timerDefault})`], ["1", "Timer on"], ["0", "No timer (host closes answers)"]], { type: "nullbool", re: true })}
+    ${timerOn ? inp(P + ".seconds", "Seconds", { num: true, ph: String(S.defaultSeconds) }) : ""}
+    ${q.type !== "poll" ? inp(P + ".points", "Points for a right answer", { num: true, ph: `default ${S.points}` }) : ""}
+    ${q.type !== "poll" && timerOn ? inp(P + ".speedBonus", "Speed bonus (max extra points)", { num: true, ph: `default ${S.speedBonus}`, hint: "Answering instantly gets all of it, at the buzzer gets 0" }) : ""}
+  </div></div>`}
+  <div class="card"><h3>Pictures, video, music &amp; text</h3>
+    ${mediaSection(P + ".before", "Before the question", "Each item gets its own full screen, in order, before the question appears (e.g. a video of the couple, a baby photo).")}
+    ${mediaSection(P + ".during", isSlide ? "On the slide" : "With the question", isSlide ? "Shown on the slide next to the text." : "Shown next to the question while guests answer (photo clue, song to guess…). Audio plays on the projector.")}
+    ${mediaSection(P + ".after", isSlide ? "After the slide" : "After the reveal", "Full screen, in order, after the answer is revealed (e.g. the couple's video answer).")}
+  </div>
+  <div class="card"><h3>Flow &amp; extras</h3><div class="fields">
+    ${isSlide ? "" : triSel(P + ".showGuestAnswers", "Show guests' guesses before the reveal", S.showGuestAnswers)}
+    ${isSlide || q.type === "poll" ? "" : triSel(P + ".showScores", "Show leaderboard after this question", S.showScoresAfterEach)}
+    ${chk(P + ".skip", "Hide this question", "Keep it here but leave it out of the game", { re: true })}
+    ${area(P + ".hostNote", "Note for the host (only shown on the host panel)", { rows: 2, ph: "Ask the groom to tell the story after this one" })}
+  </div></div>`;
+}
+
+function mediaSection(path, title, hint) {
+  const items = getPath(path) || [];
+  return `<div class="msec" data-msec="${path}"><div class="head"><div><b>${title}</b><div class="hint">${hint}</div></div>
+    <div class="row"><button class="btn small" data-madd="${path}" data-kind="pick">＋ From library</button><button class="btn small" data-madd="${path}" data-kind="upload">⬆ Upload</button><button class="btn small" data-madd="${path}" data-kind="text">＋ Text card</button></div></div>
+    ${items.map((m, j) => mediaItem(path, m, j, items.length)).join("") || '<div class="hint">Nothing here. Drop files onto this box to add them.</div>'}</div>`;
+}
+
+function mediaItem(path, m, j, n) {
+  const P = `${path}.${j}`;
+  const playable = m.kind === "video" || m.kind === "audio";
+  const full = !path.endsWith(".during") && !path.startsWith("settings.");
+  const thumb = m.kind === "image" && m.src ? `<img src="${esc(m.src)}" alt="">` : m.kind === "video" && m.src ? `<video src="${esc(m.src)}#t=0.5" muted preload="metadata"></video>` : { audio: "♫", text: "Aa", image: "🖼", video: "🎬" }[m.kind];
+  return `<div class="mitem">
+    <div class="thumb">${thumb}</div>
+    <div class="stack">
+      <div class="mrow">
+        <select data-bind="${P}.kind" data-re>${["image", "video", "audio", "text"].map((k) => `<option ${m.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select>
+        ${m.kind === "text" ? "" : `<input data-bind="${P}.src" value="${val(m.src)}" placeholder="/media/file.jpg or https://…" data-re><button class="btn small" data-mpick="${P}">Choose…</button>`}
+        <span class="grow"></span>
+        <button class="btn small ghost" data-mmove="${path}" data-j="${j}" data-d="-1" ${j === 0 ? "disabled" : ""}>↑</button>
+        <button class="btn small ghost" data-mmove="${path}" data-j="${j}" data-d="1" ${j === n - 1 ? "disabled" : ""}>↓</button>
+        <button class="btn small ghost" data-mdel="${path}" data-j="${j}" title="Remove">✕</button>
+      </div>
+      ${m.kind === "text" ? `<textarea data-bind="${P}.text" rows="2" placeholder="Text to show (supports **highlight**)">${esc(m.text)}</textarea>` : ""}
+      <input data-bind="${P}.caption" value="${val(m.caption)}" placeholder="${m.kind === "audio" ? "Label shown while it plays (e.g. 'Name this song')" : "Caption (optional)"}">
+      <details data-did="${m.id}" ${openDetails.has(m.id) ? "open" : ""}><summary>Options</summary><div class="mopts">
+        ${playable ? `${inp(P + ".start", "Start at (sec)", { num: true, ph: "0" })}${inp(P + ".end", "Stop at (sec)", { num: true, ph: "end" })}
+          ${inp(P + ".volume", "Volume 0–1", { num: true, ph: "1" })}
+          ${chk(P + ".autoplay", "Autoplay")}${chk(P + ".loop", "Loop")}` : ""}
+        ${m.kind === "image" || m.kind === "video" ? sel(P + ".fit", "Fit", [["contain", "Whole picture"], ["cover", "Fill the screen"]]) : ""}
+        ${m.kind !== "audio" ? chk(P + ".phones", "Also on phones", "Guests see it too") : ""}
+        ${full ? sel(P + ".advance", "Go to next step", [["manual", "When host presses Next"], ...(playable ? [["ended", "Automatically when it ends"]] : []), ["seconds", "Automatically after…"]], { re: true }) : ""}
+        ${full && m.advance === "seconds" ? inp(P + ".advanceSeconds", "…seconds", { num: true }) : ""}
+      </div></details>
+    </div></div>`;
+}
+
+function renderLook() {
+  const S = quiz.settings, T = "settings.theme";
+  const t = S.theme;
+  return `<div class="split" style="grid-template-columns:minmax(0,1fr) 520px">
+  <div>
+    <div class="card"><h3>The couple &amp; event</h3><div class="fields">
+      ${inp("settings.partnerA", "Partner 1 name", { re: true })}${inp("settings.partnerB", "Partner 2 name", { re: true })}
+      ${inp("settings.date", "Date / place line (optional)", { ph: "June 14, 2027 · Napa Valley" })}
+      ${inp("settings.title", "Game title", { wide: true })}${inp("settings.subtitle", "Subtitle", { wide: true })}
+      ${area("settings.welcomeText", "Welcome text (lobby + join page)", { rows: 2 })}
+      ${area("settings.finalText", "Closing message (final screen)", { rows: 2 })}
+      ${inp("settings.revealLabel", "Reveal heading", { ph: "The couple said", hint: 'Shown above the answer, e.g. "The couple said", "Their answer"' })}
+    </div></div>
+    <div class="card"><h3>Theme</h3>
+      <div class="presets">${Object.entries(PRESETS).map(([n, p]) => `<div class="preset" data-preset="${esc(n)}"><i style="background:${p.bg}"></i><i style="background:${p.accent}"></i><i style="background:${p.accent2}"></i>${esc(n)}</div>`).join("")}</div>
+      <div class="colors" style="margin-top:14px">${[["bg", "Background"], ["surface", "Cards"], ["text", "Text"], ["muted", "Soft text"], ["accent", "Main color"], ["accent2", "Second color"]]
+        .map(([k, l]) => `<label class="f"><input type="color" data-bind="${T}.${k}" value="${esc(t[k])}"><span>${l}</span></label>`).join("")}</div>
+      <datalist id="fonts">${FONTS.map((f) => `<option value="${f}">`).join("")}</datalist>
+      <div class="fields" style="margin-top:14px">
+        ${inp(T + ".headingFont", "Heading font", { list: "fonts", hint: "Any Google Font name" })}${inp(T + ".bodyFont", "Body font", { list: "fonts" })}${inp(T + ".scriptFont", "Script font (names & answers)", { list: "fonts" })}
+        ${sel(T + ".decor", "Floating decoration", [["hearts", "Hearts ❤"], ["petals", "Flowers ❀"], ["sparkles", "Sparkles ✦"], ["none", "None"]])}
+        ${inp(T + ".radius", "Corner roundness (px)", { num: true })}
+        ${inp(T + ".screenScale", "Projector text size", { num: true, hint: "1 = normal, 1.2 = bigger, 0.9 = smaller" })}
+      </div></div>
+    <div class="card"><h3>Pictures</h3><div class="fields">
+      ${imgField(T + ".backgroundImage", "Projector background image")}
+      ${inp(T + ".backgroundDim", "Background fade (0 = photo, 1 = solid color)", { num: true })}
+      ${imgField(T + ".logo", "Logo / monogram (lobby)")}
+    </div></div>
+    <div class="card"><h3>Lobby &amp; final screen</h3>
+      ${mediaSection("settings.lobbyMedia", "Lobby slideshow & music", "Photos and videos rotate on the welcome screen while guests join. Audio plays in a loop as background music.")}
+      ${mediaSection("settings.finalMedia", "Final screen slideshow & music", "Shown next to the winners at the end.")}
+    </div>
+  </div>
+  <div><div class="card" style="position:sticky;top:112px"><h3>Live projector preview</h3>
+    <div class="preview" id="pv"><iframe id="pvf" src="/screen" tabindex="-1"></iframe></div>
+    <div class="hint">This is what the projector shows right now${quiz.id === activeId ? "" : " (a different quiz is live, so your changes here won't show until you use this quiz in the game)"}.</div>
+    <div class="row" style="margin-top:8px"><button class="btn small" id="pvReload">Reload preview</button></div>
+  </div></div></div>`;
+}
+
+function imgField(path, label) {
+  const v = getPath(path);
+  return `<div class="f wide"><span>${label}</span><div class="row">
+    <div class="thumb" style="width:80px;height:56px">${v ? `<img src="${esc(v)}">` : "🖼"}</div>
+    <input class="grow" style="width:auto" data-bind="${path}" value="${val(v)}" placeholder="none" data-re>
+    <button class="btn small" data-imgpick="${path}">Choose…</button>${v ? `<button class="btn small ghost" data-imgclear="${path}">Remove</button>` : ""}</div></div>`;
+}
+
+function renderRules() {
+  const S = "settings";
+  return `<div style="max-width:1000px">
+  <div class="card"><h3>Joining</h3><div class="fields">
+    ${inp(S + ".playerLabel", "Guests enter their…", { ph: "Name", hint: 'e.g. "Name", "Team name", "Table name"' })}
+    ${chk(S + ".askTable", "Ask for table number", "", { re: true })}
+    ${quiz.settings.askTable ? inp(S + ".maxTable", "Number of tables", { num: true }) : ""}
+    ${chk(S + ".requireCode", "Require a 4-digit join code", "The code is on the projector & in the QR code")}
+    ${inp(S + ".joinUrl", "Join link in the QR code (optional)", { wide: true, ph: info.addresses[0], hint: `Leave empty to use this computer's address automatically (now: ${esc(info.joinUrl)}). Addresses found: ${info.addresses.map(esc).join(", ")}. Phones must be on the same Wi-Fi.` })}
+  </div></div>
+  <div class="card"><h3>Timer &amp; scoring (defaults for every question)</h3><div class="fields">
+    ${chk(S + ".defaultTimer", "Use a timer", "Each question can override this", { re: true })}
+    ${inp(S + ".defaultSeconds", "Seconds per question", { num: true })}
+    ${inp(S + ".points", "Points for a right answer", { num: true })}
+    ${inp(S + ".speedBonus", "Speed bonus (max extra points)", { num: true, hint: "0 turns it off" })}
+    ${chk(S + ".autoRevealOnTimeUp", "Move on automatically when time is up", "Otherwise the host presses Next")}
+    ${chk(S + ".lockWhenAllAnswered", "Close answers when everyone has answered")}
+    ${chk(S + ".allowAnswerChange", "Guests can change their answer", "Until time runs out")}
+  </div></div>
+  <div class="card"><h3>What to show</h3><div class="fields">
+    ${chk(S + ".showGuestAnswers", "Show guests' guesses before the reveal", "A screen with everyone's answers (each question can override)")}
+    ${chk(S + ".showScoresAfterEach", "Leaderboard after every question", "Each question can override")}
+    ${inp(S + ".leaderboardSize", "Leaderboard size", { num: true })}
+    ${chk(S + ".showWhoAnswered", "Show names of who has answered", "On the projector during a question")}
+    ${chk(S + ".showCorrectGuessers", "Show who got it right at the reveal")}
+    ${chk(S + ".showQuestionOnPhones", "Show the question text on phones", "Off = guests must look at the big screen")}
+    ${chk(S + ".showQuestionNumbers", 'Show "Question 3 of 10"')}
+    ${chk(S + ".sounds", "Sound effects on the projector", "Countdown ticks, time's up, reveal chime")}
+  </div></div></div>`;
+}
+
+function fmtSize(b) { return b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB"; }
+function libCard(f, pick) {
+  const pv = f.kind === "image" ? `<img src="${esc(f.url)}" loading="lazy">` : f.kind === "video" ? `<video src="${esc(f.url)}#t=0.5" muted preload="metadata"></video>` : f.kind === "audio" ? "♫" : "📄";
+  return `<div class="lf ${pick ? "pick" : ""}" data-url="${esc(f.url)}" data-kind="${f.kind}"><div class="pv">${pv}</div><div class="meta"><b>${esc(f.name)}</b>
+    <span class="muted">${f.kind} · ${fmtSize(f.size)}${f.usedBy.length ? ` · used in ${f.usedBy.length} quiz${f.usedBy.length > 1 ? "zes" : ""}` : ""}</span>
+    ${pick ? "" : `<div class="acts">${f.kind === "audio" ? `<button class="btn small" data-play="${esc(f.url)}">▶</button>` : ""}<a class="btn small" href="${esc(f.url)}" target="_blank">Open</a><button class="btn small" data-ren="${esc(f.name)}">Rename</button><button class="btn small ghost" data-del="${esc(f.name)}">Delete</button></div>`}</div></div>`;
+}
+function renderLibraryPage() {
+  return `<div class="drop" id="libDrop"><b>Drop photos, videos or music here</b> or <button class="btn small primary" id="libUpload">⬆ Choose files</button>
+    <div class="hint">Files are stored in <code>data/media</code> next to the server and play fine without internet.</div></div>
+    <div class="lib" id="libGrid">${library.map((f) => libCard(f, false)).join("") || '<div class="empty">No files yet.</div>'}</div>`;
+}
+
+// ---------------------------------------------------------------- wiring
+function wire() {
+  if (tab === "questions") wireQuestions();
+  wireMedia();
+  if (tab === "look") wireLook();
+  if (tab === "media") wireLibrary();
+}
+
+function wireList() {
+  $$("#qitems .qi").forEach((el) => {
+    el.onclick = () => { curQ = +el.dataset.i; render(); };
+    el.ondragstart = (e) => { e.dataTransfer.setData("text/q", el.dataset.i); el.classList.add("drag"); };
+    el.ondragend = () => el.classList.remove("drag");
+    el.ondragover = (e) => { if (e.dataTransfer.types.includes("text/q")) { e.preventDefault(); el.classList.add("over"); } };
+    el.ondragleave = () => el.classList.remove("over");
+    el.ondrop = (e) => {
+      e.preventDefault();
+      el.classList.remove("over");
+      const from = +e.dataTransfer.getData("text/q"), to = +el.dataset.i;
+      if (isNaN(from) || from === to) return;
+      const [it] = quiz.questions.splice(from, 1);
+      quiz.questions.splice(to, 0, it);
+      curQ = to;
+      scheduleSave();
+      render();
+    };
+  });
+}
+
+function newQuestion(type) {
+  const q = JSON.parse(JSON.stringify(info.defaults.question));
+  q.id = "q" + Math.random().toString(16).slice(2, 10);
+  q.type = type;
+  if (type === "choice") { q.options = ["", "", "", ""]; q.correct = [0]; }
+  if (type === "poll") { q.options = ["", "", ""]; q.timer = false; }
+  if (type === "couple") q.correct = [0];
+  if (type === "truefalse") { q.options = ["True", "False"]; q.correct = [0]; }
+  return q;
+}
+
+function wireQuestions() {
+  wireList();
+  const q = quiz.questions[curQ];
+  $("#addQ").onclick = () => {
+    quiz.questions.splice(curQ + 1, 0, newQuestion("text"));
+    curQ = quiz.questions.length === 1 ? 0 : curQ + 1;
+    scheduleSave();
+    render();
+    setTimeout(() => $("textarea[data-bind$='.text']")?.focus(), 30);
+  };
+  if (!q) return;
+  $$("[data-type-pick]").forEach((b) => (b.onclick = () => {
+    const t = b.dataset.typePick;
+    if (t === q.type) return;
+    const fresh = newQuestion(t);
+    q.type = t;
+    if (["choice", "poll"].includes(t) && q.options.filter((o) => o.trim()).length < 2) q.options = fresh.options;
+    if (t === "truefalse") q.options = q.options.length === 2 ? q.options : fresh.options;
+    if (["choice", "couple", "truefalse"].includes(t) && !q.correct.length) q.correct = [0];
+    if (t === "couple" && q.correct[0] > 2) q.correct = [0];
+    if (t === "poll") q.correct = [];
+    scheduleSave();
+    render();
+  }));
+  $("#delQ").onclick = (e) => confirmBtn(e.target, () => {
+    quiz.questions.splice(curQ, 1);
+    curQ = Math.max(0, curQ - 1);
+    scheduleSave();
+    render();
+  });
+  $("#dupQ").onclick = () => {
+    const c = JSON.parse(JSON.stringify(q));
+    c.id = "q" + Math.random().toString(16).slice(2, 10);
+    ["before", "during", "after"].forEach((p) => c[p].forEach((m) => (m.id = "m" + Math.random().toString(16).slice(2, 10))));
+    quiz.questions.splice(curQ + 1, 0, c);
+    curQ++;
+    scheduleSave();
+    render();
+  };
+  $$("[data-qmove]").forEach((b) => (b.onclick = () => {
+    const to = curQ + +b.dataset.qmove;
+    if (to < 0 || to >= quiz.questions.length) return;
+    const [it] = quiz.questions.splice(curQ, 1);
+    quiz.questions.splice(to, 0, it);
+    curQ = to;
+    scheduleSave();
+    render();
+  }));
+  $("#showNow").onclick = async () => {
+    if (quiz.id !== activeId) return W.toast("This quiz isn't the one in the game. Click “Use this quiz in the game” first.", "bad");
+    await flushSave();
+    hostSock().send({ t: "host", a: "goto_q", q: q.id });
+    W.toast("Projector jumped to this question", "ok");
+  };
+  $$("[data-correct]").forEach((c) => (c.onchange = () => {
+    const j = +c.dataset.correct;
+    q.correct = c.checked ? [...new Set([...q.correct, j])].sort() : q.correct.filter((x) => x !== j);
+    scheduleSave();
+  }));
+  $$("[data-correctone]").forEach((c) => (c.onchange = () => { q.correct = [+c.dataset.correctone]; scheduleSave(); }));
+  const ao = $("#addOpt");
+  if (ao) ao.onclick = () => { q.options.push(""); scheduleSave(); render(); setTimeout(() => $$(".opt-row input[data-bind]").pop()?.focus(), 20); };
+  $$("[data-optdel]").forEach((b) => (b.onclick = () => {
+    const j = +b.dataset.optdel;
+    q.options.splice(j, 1);
+    q.correct = q.correct.filter((x) => x !== j).map((x) => (x > j ? x - 1 : x));
+    scheduleSave();
+    render();
+  }));
+  $$("[data-optmove]").forEach((b) => (b.onclick = () => {
+    const j = +b.dataset.optmove, k = j + +b.dataset.d;
+    if (k < 0 || k >= q.options.length) return;
+    [q.options[j], q.options[k]] = [q.options[k], q.options[j]];
+    q.correct = q.correct.map((x) => (x === j ? k : x === k ? j : x));
+    scheduleSave();
+    render();
+  }));
+}
+
+let _hs;
+function hostSock() { return _hs || (_hs = W.connect("host", () => {})); }
+
+function confirmBtn(btn, fn) {
+  if (btn.dataset.armed) { fn(); return; }
+  btn.dataset.armed = "1";
+  const t = btn.textContent;
+  btn.textContent = "Click again to confirm";
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = t; }, 2500);
+}
+
+function newMedia(kind, src = "") {
+  const m = JSON.parse(JSON.stringify(info.defaults.media));
+  m.id = "m" + Math.random().toString(16).slice(2, 10);
+  m.kind = kind;
+  m.src = src;
+  return m;
+}
+
+function wireMedia() {
+  $$("[data-madd]").forEach((b) => (b.onclick = () => {
+    const path = b.dataset.madd, kind = b.dataset.kind;
+    const list = getPath(path);
+    if (kind === "text") { list.push(newMedia("text")); scheduleSave(); render(); }
+    else if (kind === "pick") openPicker(null, (f) => { list.push(newMedia(f.kind === "file" ? "image" : f.kind, f.url)); scheduleSave(); render(); });
+    else if (kind === "upload") pickFiles((files) => { files.forEach((f) => list.push(newMedia(f.kind === "file" ? "image" : f.kind, f.url))); scheduleSave(); render(); });
+  }));
+  $$("[data-mpick]").forEach((b) => (b.onclick = () => {
+    const P = b.dataset.mpick;
+    const m = getPath(P);
+    openPicker(m.kind === "text" ? null : m.kind, (f) => { m.src = f.url; if (f.kind !== "file") m.kind = f.kind; scheduleSave(); render(); });
+  }));
+  $$("[data-mdel]").forEach((b) => (b.onclick = () => { getPath(b.dataset.mdel).splice(+b.dataset.j, 1); scheduleSave(); render(); }));
+  $$("[data-mmove]").forEach((b) => (b.onclick = () => {
+    const list = getPath(b.dataset.mmove), j = +b.dataset.j, k = j + +b.dataset.d;
+    if (k < 0 || k >= list.length) return;
+    [list[j], list[k]] = [list[k], list[j]];
+    scheduleSave();
+    render();
+  }));
+  $$("details[data-did]").forEach((d) => d.addEventListener("toggle", () => (d.open ? openDetails.add(d.dataset.did) : openDetails.delete(d.dataset.did))));
+  $$("[data-msec]").forEach((sec) => {
+    sec.ondragover = (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); sec.classList.add("dragover"); } };
+    sec.ondragleave = () => sec.classList.remove("dragover");
+    sec.ondrop = async (e) => {
+      if (!e.dataTransfer.files.length) return;
+      e.preventDefault();
+      sec.classList.remove("dragover");
+      const files = await upload(e.dataTransfer.files);
+      const list = getPath(sec.dataset.msec);
+      files.forEach((f) => list.push(newMedia(f.kind === "file" ? "image" : f.kind, f.url)));
+      scheduleSave();
+      render();
+    };
+  });
+  $$("[data-imgpick]").forEach((b) => (b.onclick = () => openPicker("image", (f) => { setPath(b.dataset.imgpick, f.url); scheduleSave(); render(); })));
+  $$("[data-imgclear]").forEach((b) => (b.onclick = () => { setPath(b.dataset.imgclear, ""); scheduleSave(); render(); }));
+}
+
+function wireLook() {
+  $$("[data-preset]").forEach((p) => (p.onclick = () => {
+    Object.assign(quiz.settings.theme, PRESETS[p.dataset.preset]);
+    scheduleSave();
+    render();
+  }));
+  const fit = () => { const pv = $("#pv"), f = $("#pvf"); if (pv && f) f.style.transform = `scale(${pv.clientWidth / 1600})`; };
+  fit();
+  new ResizeObserver(fit).observe($("#pv"));
+  $("#pvReload").onclick = () => ($("#pvf").src = "/screen");
+}
+
+function wireLibrary() {
+  $("#libUpload").onclick = () => pickFiles(() => {});
+  const d = $("#libDrop");
+  d.ondragover = (e) => { e.preventDefault(); d.classList.add("dragover"); };
+  d.ondragleave = () => d.classList.remove("dragover");
+  d.ondrop = (e) => { e.preventDefault(); d.classList.remove("dragover"); upload(e.dataTransfer.files); };
+  let audio;
+  $$("[data-play]").forEach((b) => (b.onclick = () => {
+    if (audio && !audio.paused) { audio.pause(); b.textContent = "▶"; return; }
+    audio = new Audio(b.dataset.play);
+    audio.play();
+    b.textContent = "❚❚";
+  }));
+  $$("[data-del]").forEach((b) => (b.onclick = () => confirmBtn(b, async () => {
+    await api("DELETE", "/api/media/" + encodeURIComponent(b.dataset.del));
+    await loadLibrary();
+  })));
+  $$("[data-ren]").forEach((b) => (b.onclick = async () => {
+    const name = prompt("New file name", b.dataset.ren);
+    if (!name || name === b.dataset.ren) return;
+    await flushSave();
+    await api("POST", `/api/media/${encodeURIComponent(b.dataset.ren)}/rename`, { name });
+    quiz = await api("GET", `/api/quizzes/${quiz.id}`);
+    await loadLibrary();
+  }));
+}
+
+// ---------------------------------------------------------------- media library / upload
+async function loadLibrary() {
+  library = (await api("GET", "/api/media")).files;
+  if (tab === "media") render();
+  if ($("#picker").open) renderPicker();
+}
+
+function pickFiles(cb) {
+  const i = $("#uploadInput");
+  i.value = "";
+  i.onchange = async () => { if (i.files.length) cb(await upload(i.files)); };
+  i.click();
+}
+
+function upload(fileList) {
+  const files = Array.from(fileList);
+  if (!files.length) return Promise.resolve([]);
+  const fd = new FormData();
+  files.forEach((f) => fd.append("file", f, f.name));
+  const box = h(`<div class="card progress"><b>Uploading ${files.length} file${files.length > 1 ? "s" : ""}…</b><div class="muted" id="upPct">0%</div><div class="bar"><i></i></div></div>`);
+  document.body.appendChild(box);
+  return new Promise((res) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/media");
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const p = Math.round((e.loaded / e.total) * 100);
+      box.querySelector("i").style.width = p + "%";
+      box.querySelector("#upPct").textContent = `${p}% · ${fmtSize(e.loaded)} of ${fmtSize(e.total)}`;
+    };
+    x.onload = async () => {
+      box.remove();
+      let d = {};
+      try { d = JSON.parse(x.responseText); } catch {}
+      if (x.status !== 200) { W.toast("Upload failed", "bad"); return res([]); }
+      W.toast(`Uploaded ${d.files.length} file${d.files.length > 1 ? "s" : ""}`, "ok");
+      await loadLibrary();
+      res(d.files);
+    };
+    x.onerror = () => { box.remove(); W.toast("Upload failed", "bad"); res([]); };
+    x.send(fd);
+  });
+}
+
+let pickCb = null, pickKind = null;
+function openPicker(kind, cb) {
+  pickCb = cb;
+  pickKind = kind;
+  renderPicker();
+  $("#picker").showModal();
+  loadLibrary();
+}
+function renderPicker() {
+  const kinds = [["", "All"], ["image", "Pictures"], ["video", "Videos"], ["audio", "Audio"]];
+  $("#pickFilter").innerHTML = kinds.map(([k, l]) => `<label><input type="radio" name="pk" value="${k}" ${(pickKind || "") === k ? "checked" : ""}>${l}</label>`).join("");
+  $$("#pickFilter input").forEach((r) => (r.onchange = () => { pickKind = r.value || null; renderPicker(); }));
+  const files = library.filter((f) => !pickKind || f.kind === pickKind);
+  $("#pickGrid").innerHTML = files.map((f) => libCard(f, true)).join("") || '<div class="empty">No files yet. Click <b>Upload new</b>.</div>';
+  $$("#pickGrid .lf").forEach((el) => (el.onclick = () => {
+    $("#picker").close();
+    pickCb && pickCb({ url: el.dataset.url, kind: el.dataset.kind });
+  }));
+}
+$("#pickClose").onclick = () => $("#picker").close();
+$("#pickUpload").onclick = () => pickFiles((files) => {
+  if (files.length === 1 && pickCb) { $("#picker").close(); pickCb(files[0]); }
+});
+
+// ---------------------------------------------------------------- quiz management
+$("#quizSel").onchange = () => openQuiz($("#quizSel").value);
+$("#newQuiz").onclick = () => $("#newDlg").showModal();
+$("#newCancel").onclick = () => $("#newDlg").close();
+$("#newGo").onclick = async () => {
+  const sample = $("input[name=nk]:checked").value === "sample";
+  await flushSave();
+  const q = await api("POST", "/api/quizzes", { title: $("#newTitle").value, sample });
+  if (sample && $("#newTitle").value) { q.settings.title = $("#newTitle").value; await api("PUT", `/api/quizzes/${q.id}`, q); }
+  $("#newDlg").close();
+  curQ = 0;
+  await refreshQuizzes();
+  await openQuiz(q.id);
+};
+$("#dupQuiz").onclick = async () => {
+  await flushSave();
+  const q = await api("POST", "/api/quizzes", { copyFrom: quiz.id });
+  await refreshQuizzes();
+  await openQuiz(q.id);
+  W.toast("Duplicated", "ok");
+};
+$("#delQuiz").onclick = (e) => confirmBtn(e.target, async () => {
+  try {
+    await api("DELETE", `/api/quizzes/${quiz.id}`);
+    quiz = null;
+    await refreshQuizzes();
+    if (!quizzes.length) { const q = await api("POST", "/api/quizzes", { sample: true }); await refreshQuizzes(); return openQuiz(q.id); }
+    await openQuiz(quizzes[0].id);
+  } catch (err) { W.toast(err.message, "bad"); }
+});
+$("#exportBtn").onclick = async () => {
+  await flushSave();
+  const blob = new Blob([JSON.stringify(quiz, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = quiz.id + ".json";
+  a.click();
+};
+$("#importBtn").onclick = () => $("#importFile").click();
+$("#importFile").onchange = async () => {
+  const f = $("#importFile").files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    delete data.id;
+    const q = await api("POST", "/api/quizzes", { quiz: data });
+    await refreshQuizzes();
+    await openQuiz(q.id);
+    W.toast("Imported", "ok");
+  } catch (e) { W.toast("Could not import: " + e.message, "bad"); }
+  $("#importFile").value = "";
+};
+document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); doSave(); } });
+
+init().catch((e) => { document.body.innerHTML = `<div class="page"><div class="card">Could not load: ${esc(e.message)}</div></div>`; });
+</script>
+</body>
+</html>

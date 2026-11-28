@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b5657a">
+<title>Wedding Trivia</title>
+<link rel="stylesheet" href="/static/theme.css">
+<script src="/static/common.js"></script>
+<style>
+  body { min-height: 100vh; min-height: 100dvh; font-size: 17px; }
+  .wrap { position: relative; z-index: 2; max-width: 520px; margin: 0 auto; padding: 16px 16px 40px; min-height: 100dvh; display: flex; flex-direction: column; gap: 14px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+  header.top .me { font-weight: 700; }
+  header.top .score { font-family: var(--hfont); font-weight: 700; color: var(--accent); font-size: 18px; }
+  .hero { text-align: center; padding: 18px 6px 4px; }
+  .hero .names { font-family: var(--sfont); color: var(--accent); font-size: 46px; line-height: 1.1; }
+  .hero .names .amp { color: var(--accent2); }
+  .hero h1 { font-size: 22px; margin-top: 6px; }
+  .hero .sub { color: var(--muted); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; margin-top: 4px; }
+  .panel { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .panel h2 { font-size: 22px; }
+  .bigbtn { font-size: 19px; padding: 14px; width: 100%; justify-content: center; border-radius: 14px; }
+  .qnum { font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .qtext { font-family: var(--hfont); font-size: 23px; font-weight: 700; line-height: 1.25; }
+  .opts { display: flex; flex-direction: column; gap: 10px; }
+  .opt { text-align: left; font-size: 18px; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); display: flex; gap: 12px; align-items: center; cursor: pointer; font: inherit; font-weight: 700; color: var(--text); }
+  .opt .lt { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; font-family: var(--hfont); }
+  .opt.sel { border-color: var(--accent); background: var(--soft); }
+  .opts.couple { flex-direction: row; flex-wrap: wrap; }
+  .opts.couple .opt { flex: 1 1 40%; flex-direction: column; justify-content: center; font-family: var(--sfont); font-weight: 400; font-size: 34px; color: var(--accent); min-height: 110px; text-align: center; }
+  .opts.couple .opt .lt { display: none; }
+  .tbar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .tbar i { display: block; height: 100%; background: var(--accent); width: 100%; transition: width .25s linear; }
+  .tbar.low i { background: var(--bad); }
+  .tleft { font-size: 13px; color: var(--muted); text-align: right; font-weight: 700; }
+  .locked { text-align: center; }
+  .locked .val { font-family: var(--hfont); font-size: 24px; font-weight: 700; color: var(--accent); margin: 6px 0; word-break: break-word; }
+  .result { text-align: center; padding: 22px 18px; }
+  .result .icon { font-size: 54px; }
+  .result.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
+  .result.no { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+  .result .pts { font-family: var(--hfont); font-size: 30px; color: var(--ok); font-weight: 700; }
+  .answer-said { font-family: var(--sfont); color: var(--accent); font-size: 40px; line-height: 1.1; }
+  .answer-said.long { font-family: var(--hfont); font-size: 24px; }
+  .board { display: flex; flex-direction: column; gap: 6px; }
+  .brow { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 9px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+  .brow.me { border-color: var(--accent); background: var(--soft); }
+  .brow b { font-family: var(--hfont); }
+  .bigrank { font-family: var(--hfont); font-size: 54px; color: var(--accent); font-weight: 700; line-height: 1; }
+  .watch { text-align: center; font-size: 19px; padding: 34px 18px; }
+  .watch .icon { font-size: 46px; }
+  .media { width: 100%; }
+  .media img, .media video { width: 100%; }
+  .media-text .mtext { font-size: 20px; }
+  .err { color: var(--bad); font-weight: 700; font-size: 15px; }
+  #conn { position: fixed; top: 0; left: 0; right: 0; background: var(--bad); color: #fff; text-align: center; font-size: 13px; padding: 4px; z-index: 50; }
+</style>
+</head>
+<body>
+<div class="decor" id="decor"></div>
+<div id="conn" class="hidden">Reconnecting…</div>
+<div class="wrap" id="app"></div>
+<script>
+const { $, $$, esc, rich, h } = W;
+const TOKEN_KEY = "wedding-trivia-token";
+const params = new URLSearchParams(location.search);
+let S = null, lastKey = "", draft = {}, lastDecor = null, sel = null, joinErr = "", lastResultSeq = null;
+const LETTERS = "ABCDEFGHIJKLMNOP";
+
+const sock = W.connect("player", onState, {
+  hello: () => ({ token: localStorage.getItem(TOKEN_KEY) }),
+  onStatus: (ok) => $("#conn").classList.toggle("hidden", ok),
+  onMessage: (m) => {
+    if (m.t === "joined") { localStorage.setItem(TOKEN_KEY, m.token); }
+    else if (m.t === "forget") { localStorage.removeItem(TOKEN_KEY); }
+    else if (m.t === "error") {
+      if (!S || !S.player) { joinErr = m.message; lastKey = ""; render(); }
+      else W.toast(m.message, "bad");
+    } else if (m.t === "ok") { navigator.vibrate && navigator.vibrate(30); }
+  },
+});
+
+function onState(s) {
+  if ((S && S.q && S.q.id) !== (s.q && s.q.id)) sel = null;
+  S = s;
+  W.applyTheme(s.settings.theme);
+  if (s.settings.theme.decor !== lastDecor) { lastDecor = s.settings.theme.decor; W.decor($("#decor"), lastDecor); }
+  document.title = s.settings.title;
+  render();
+}
+
+function couple() {
+  return `${esc(S.settings.partnerA)} <span class="amp">&amp;</span> ${esc(S.settings.partnerB)}`;
+}
+
+function header() {
+  const p = S.player, me = S.me;
+  return `<header class="top"><span class="me">${esc(p.name)}${p.table ? ` · Table ${p.table}` : ""}</span>
+    <span class="score">${me ? me.score : 0} pts</span></header>`;
+}
+
+function mediaBlock(items) {
+  return (items || []).length ? '<div class="pmedia" style="display:flex;flex-direction:column;gap:10px"></div>' : "";
+}
+function fillMedia(items) {
+  const box = $(".pmedia");
+  if (!box) return;
+  items.forEach((m) => box.appendChild(W.mediaEl(m, { muted: true })));
+  $$("video", box).forEach((v) => { v.controls = true; });
+}
+
+function render() {
+  if (!S) return;
+  const s = S, k = s.step.k;
+  // keep typed text across re-renders
+  const ta = $("#ans");
+  if (ta) draft[s.q && s.q.id] = ta.value;
+  const key = JSON.stringify([!!s.player, k, s.step.seq, s.overlay, s.q, s.mine, s.me && s.me.score, s.me && s.me.rank, s.round && [s.round.closed, s.round.endsAt, s.round.paused],
+    s.scores, s.media, joinErr, sel, s.settings, k === "lobby" ? s.playerCount : 0]);
+  if (key === lastKey) return;
+  lastKey = key;
+  const app = $("#app");
+  if (!s.player) return renderJoin(app);
+  let body = "";
+  if (s.overlay === "scores" || k === "scores") body = scoresPanel("Leaderboard");
+  else if (k === "lobby") {
+    body = `<div class="hero"><div class="names">${couple()}</div><h1>${esc(s.settings.title)}</h1></div>
+      <div class="card panel" style="text-align:center"><h2>You're in! 🎉</h2><p class="muted">The game will start soon. Keep this page open and watch the big screen.</p>
+      <div class="muted">${s.playerCount} guests joined</div></div>${mediaBlock(s.lobbyMedia)}`;
+  } else if (k === "media") {
+    body = s.media ? mediaBlock([s.media]) : `<div class="card watch"><div class="icon">👀</div>Watch the big screen!</div>`;
+  } else if (k === "slide") {
+    body = `<div class="card panel" style="text-align:center">${s.q.label ? `<div class="qnum">${esc(s.q.label)}</div>` : ""}<div class="qtext">${rich(s.q.text)}</div></div>${mediaBlock(s.q.during)}`;
+  } else if (k === "question") body = questionPanel();
+  else if (k === "answers") {
+    body = `<div class="card panel locked"><div class="qnum">Answers are in</div><div class="qtext">${rich(s.q.text)}</div>
+      ${s.mine ? `<div class="muted">Your guess</div><div class="val">${esc(s.mine.value)}</div>` : `<div class="muted">You didn't answer this one.</div>`}
+      <div class="muted">Watch the screen for the reveal…</div></div>`;
+  } else if (k === "reveal") body = revealPanel();
+  else if (k === "final") body = finalPanel();
+  app.innerHTML = header() + body;
+  if (k === "lobby") fillMedia(s.lobbyMedia || []);
+  if (k === "media" && s.media) fillMedia([s.media]);
+  if (k === "slide") fillMedia(s.q.during || []);
+  if (k === "question") { fillMedia(s.q.during || []); wireQuestion(); }
+  if (k === "final") fillMedia(s.finalMedia || []);
+}
+
+function renderJoin(app) {
+  const st = S.settings;
+  const tables = st.askTable ? Array.from({ length: st.maxTable }, (_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join("") : "";
+  const prev = { name: $("#jname")?.value || "", table: $("#jtable")?.value || "", code: $("#jcode")?.value || params.get("code") || "" };
+  app.innerHTML = `<div class="hero"><div class="names">${couple()}</div><h1>${esc(st.title)}</h1>${st.subtitle ? `<div class="sub">${esc(st.subtitle)}</div>` : ""}</div>
+    <form class="card panel" id="jform">
+      <p class="muted" style="margin:0">${rich(st.welcomeText)}</p>
+      <label>Your ${esc(st.playerLabel.toLowerCase())}<input id="jname" maxlength="40" autocomplete="nickname" placeholder="${esc(st.playerLabel)}" required></label>
+      ${st.askTable ? `<label>Table<select id="jtable" required><option value="">Pick your table</option>${tables}</select></label>` : ""}
+      ${st.requireCode ? `<label>Join code (on the big screen)<input id="jcode" inputmode="numeric" maxlength="4" required></label>` : ""}
+      ${joinErr ? `<div class="err">${esc(joinErr)}</div>` : ""}
+      <button class="btn primary bigbtn">Join the fun ❤</button>
+    </form>`;
+  $("#jname").value = prev.name;
+  if ($("#jtable")) $("#jtable").value = prev.table;
+  if ($("#jcode")) $("#jcode").value = prev.code;
+  $("#jform").onsubmit = (e) => {
+    e.preventDefault();
+    joinErr = "";
+    sock.send({ t: "join", name: $("#jname").value, table: $("#jtable")?.value, code: $("#jcode")?.value });
+  };
+}
+
+function questionPanel() {
+  const s = S, q = s.q, r = s.round || {};
+  const num = s.settings.showQuestionNumbers && q.num ? `Question ${q.num} of ${s.totalQ}` : "Question";
+  const open = r.open && !r.closed;
+  const canChange = s.settings.allowAnswerChange;
+  let inner = "";
+  if (s.mine && (!canChange || !open)) {
+    inner = `<div class="locked"><div class="muted">Your answer is locked in</div><div class="val">${esc(s.mine.value)}</div><div class="muted">${open ? "Waiting for everyone…" : "Answers are closed."}</div></div>`;
+  } else if (!open) {
+    inner = `<div class="locked"><div style="font-size:40px">⏰</div><div class="val">Time's up!</div><div class="muted">${s.mine ? "" : "You didn't answer this one."}</div></div>`;
+  } else if (q.options.length) {
+    const cur = s.mine ? s.mine.raw : sel;
+    inner = `<div class="opts ${q.type === "couple" ? "couple" : ""}">${q.options.map((o, i) => `<button class="opt ${cur === i ? "sel" : ""}" data-i="${i}"><span class="lt">${LETTERS[i]}</span><span>${esc(o)}</span></button>`).join("")}</div>
+      ${canChange && s.mine ? '<div class="muted" style="text-align:center">Tap another option to change your answer</div>' : ""}`;
+  } else if (q.type === "number") {
+    inner = `<form id="aform" class="panel" style="padding:0"><input id="ans" inputmode="decimal" type="text" placeholder="Your guess${q.unit ? " (" + esc(q.unit) + ")" : ""}" autocomplete="off" value="${esc(s.mine ? s.mine.raw : "")}">
+      <button class="btn primary bigbtn">${s.mine ? "Change answer" : "Submit"}</button></form>`;
+  } else {
+    inner = `<form id="aform" class="panel" style="padding:0"><input id="ans" type="text" maxlength="200" placeholder="Type your guess…" autocomplete="off" value="${esc(s.mine ? s.mine.value : "")}">
+      <button class="btn primary bigbtn">${s.mine ? "Change answer" : "Submit"}</button></form>`;
+  }
+  const timer = q.timer && (r.endsAt || r.paused != null) ? `<div class="tbar" id="tbar"><i></i></div><div class="tleft" id="tleft"></div>` : "";
+  const text = q.text ? `<div class="qtext">${rich(q.text)}</div>` : `<div class="qtext">👀 Look at the big screen</div>`;
+  return `<div class="card panel"><div class="qnum">${num}</div>${text}${timer}</div>${mediaBlock(q.during)}<div class="card panel">${inner}</div>`;
+}
+
+function wireQuestion() {
+  const q = S.q;
+  $$(".opt").forEach((b) => (b.onclick = () => {
+    sel = +b.dataset.i;
+    sock.send({ t: "answer", value: sel });
+  }));
+  const f = $("#aform");
+  if (f) {
+    const inp = $("#ans");
+    if (draft[q.id] && !S.mine) inp.value = draft[q.id];
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      if (!inp.value.trim()) return;
+      sock.send({ t: "answer", value: inp.value });
+      inp.blur();
+    };
+  }
+}
+
+function revealPanel() {
+  const s = S, q = s.q;
+  if (q.type === "poll") {
+    return `<div class="card panel locked"><div class="qnum">Poll results</div><div class="qtext">${rich(q.text)}</div>
+      ${s.mine ? `<div class="muted">You voted</div><div class="val">${esc(s.mine.value)}</div>` : ""}<div class="muted">See the results on the big screen!</div></div>`;
+  }
+  const ans = q.answer || "";
+  let res;
+  if (!s.mine) res = `<div class="card result no"><div class="icon">🙈</div><h2>No answer</h2></div>`;
+  else if (s.mine.correct) res = `<div class="card result ok"><div class="icon">🎉</div><h2>You got it!</h2><div class="pts">+${s.mine.points}</div><div class="muted">You said: ${esc(s.mine.value)}</div></div>`;
+  else res = `<div class="card result no"><div class="icon">💔</div><h2>Not quite</h2><div class="muted">You said: ${esc(s.mine.value)}</div></div>`;
+  if (s.mine && lastResultSeq !== s.step.seq) {
+    lastResultSeq = s.step.seq;
+    navigator.vibrate && navigator.vibrate(s.mine.correct ? [60, 40, 60] : 200);
+  }
+  return `<div class="card panel locked"><div class="qnum">${esc(s.settings.revealLabel)}</div><div class="answer-said ${ans.length > 24 ? "long" : ""}">${esc(ans)}</div>
+    ${q.explanation ? `<div class="muted">${rich(q.explanation)}</div>` : ""}</div>${res}`;
+}
+
+function scoresPanel(title) {
+  const s = S, me = s.me;
+  const rows = (s.scores || []).map((r) => `<div class="brow ${me && r.id === me.id ? "me" : ""}"><b>${r.rank}</b><span>${esc(r.name)}</span><b>${r.score}</b></div>`).join("");
+  return `<div class="card panel" style="text-align:center"><div class="qnum">Your place</div><div class="bigrank">${me ? "#" + me.rank : "–"}</div><div class="muted">${me ? me.score : 0} points · ${s.playerCount} players</div></div>
+    <div class="card panel"><h2>${title}</h2><div class="board">${rows}</div></div>`;
+}
+
+function finalPanel() {
+  const s = S;
+  return `<div class="hero"><div class="names">${couple()}</div></div>${scoresPanel("Final results")}
+    <div class="card panel" style="text-align:center">${rich(s.settings.finalText)}</div>${mediaBlock(s.finalMedia)}`;
+}
+
+setInterval(() => {
+  if (!S || S.step.k !== "question" || !S.round) return;
+  const r = S.round, bar = $("#tbar");
+  if (!bar) return;
+  let left = r.paused != null ? r.paused : Math.max(0, r.endsAt - W.now());
+  if (r.closed) left = 0;
+  const frac = Math.max(0, Math.min(1, left / Math.max(r.duration || 1, left)));
+  bar.querySelector("i").style.width = frac * 100 + "%";
+  bar.classList.toggle("low", left <= 5);
+  $("#tleft").textContent = r.paused != null ? "Paused" : left > 0 ? W.fmtSecs(left) + "s left" : "Time's up";
+  if (left <= 0 && r.open && !r.closed) { lastKey = ""; } // will re-render with next state
+}, 250);
+</script>
+</body>
+</html>

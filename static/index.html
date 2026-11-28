@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wedding Trivia</title>
+<link rel="stylesheet" href="/static/theme.css">
+<style>
+  body { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .box { max-width: 640px; width: 100%; padding: 28px; text-align: center; }
+  h1 { font-size: 30px; margin-bottom: 6px; }
+  .links { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+  .links a { padding: 18px; text-align: left; display: block; text-decoration: none; color: inherit; }
+  .links a b { display: block; font-size: 17px; color: var(--accent); }
+  .links a span { color: var(--muted); font-size: 13px; }
+  @media (max-width: 520px) { .links { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="card box">
+  <h1>💍 Wedding Trivia</h1>
+  <div class="muted">"What did the couple answer?"</div>
+  <div class="links">
+    <a class="card" href="/admin"><b>✎ Admin</b><span>Build the quiz: questions, photos, videos, music, theme, rules</span></a>
+    <a class="card" href="/host"><b>▶ Host</b><span>Run the game live: next/back, timer, marking, scores</span></a>
+    <a class="card" href="/screen"><b>▣ Projector</b><span>Open on the big screen and press F11</span></a>
+    <a class="card" href="/play"><b>📱 Join</b><span>What guests see on their phones</span></a>
+  </div>
+</div>
+</body>
+</html>
